@@ -71,25 +71,42 @@ export default function App() {
     setError(null);
     
     try {
-      // Save to Firestore
-      await addDoc(collection(db, "messages"), {
-        name: formState.name,
-        email: formState.email,
-        message: formState.message,
-        createdAt: serverTimestamp(),
+      // Send email via FormSubmit (free email forwarding service)
+      const formData = new FormData();
+      formData.append("name", formState.name);
+      formData.append("email", formState.email);
+      formData.append("message", formState.message);
+      formData.append("_subject", `Portfolio Contact from ${formState.name}`);
+      formData.append("_captcha", "false");
+      formData.append("_template", "table");
+
+      const response = await fetch("https://formsubmit.co/ajax/mutpurakhilreddy@gmail.com", {
+        method: "POST",
+        body: formData,
       });
+
+      if (!response.ok) {
+        throw new Error("FormSubmit request failed");
+      }
+
+      // Also save to Firestore as a backup record
+      try {
+        await addDoc(collection(db, "messages"), {
+          name: formState.name,
+          email: formState.email,
+          message: formState.message,
+          createdAt: serverTimestamp(),
+        });
+      } catch (firestoreErr) {
+        // Firestore save is optional — email was already sent
+        console.warn("Firestore backup save failed:", firestoreErr);
+      }
 
       setIsSubmitted(true);
       setFormState({ name: "", email: "", message: "" });
     } catch (err) {
-      console.error("Error saving message:", err);
+      console.error("Error sending message:", err);
       setError("Failed to send message. Please try again later.");
-      
-      // Fallback to mailto if Firestore fails
-      const subject = `Portfolio Contact from ${formState.name}`;
-      const body = `Name: ${formState.name}\nEmail: ${formState.email}\n\nMessage:\n${formState.message}`;
-      const mailtoUrl = `mailto:mutpurakhilreddy@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      window.location.href = mailtoUrl;
     } finally {
       setIsSubmitting(false);
     }
